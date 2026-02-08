@@ -86,7 +86,10 @@ RUN pip install --no-cache-dir --upgrade pip 'setuptools<70.0.0' && \
     git clone --branch master --recursive https://github.com/cvg/Hierarchical-Localization.git /opt/hloc && \
     cd /opt/hloc && git checkout v1.4 && python3.10 -m pip install --no-cache-dir . && cd ~ && \
     TCNN_CUDA_ARCHITECTURES="${CUDA_ARCHITECTURES}" pip install --no-cache-dir "git+https://github.com/NVlabs/tiny-cuda-nn.git@b3473c81396fe927293bdfd5a6be32df8769927c#subdirectory=bindings/torch" && \
-    pip install --no-cache-dir pycolmap==0.6.1 pyceres==2.1 omegaconf==2.3.0
+    pip install --no-cache-dir pycolmap==0.6.1 pyceres==2.1 omegaconf==2.3.0 && \
+    git clone https://github.com/magicleap/SuperGluePretrainedNetwork.git /opt/SuperGluePretrainedNetwork && \
+    sed -i 's/pycolmap.verify_matches(database_path, pairs_path, max_num_trials=20000, min_inlier_ratio=0.1)/pycolmap.verify_matches(str(database_path), str(pairs_path), max_num_trials=20000, min_inlier_ratio=0.1)/' \
+        /usr/local/lib/python3.10/dist-packages/hloc/triangulation.py
 
 # Install gsplat and nerfstudio.
 # NOTE: both are installed jointly in order to prevent docker cache with latest
@@ -147,6 +150,9 @@ COPY --from=builder /build/colmap/ /usr/local/
 COPY --from=builder /build/glomap/ /usr/local/
 COPY --from=builder /usr/local/lib/python3.10/dist-packages/ /usr/local/lib/python3.10/dist-packages/
 COPY --from=builder /usr/local/bin/ns* /usr/local/bin/
+COPY --from=builder /opt/SuperGluePretrainedNetwork/ /opt/SuperGluePretrainedNetwork/
+
+ENV PYTHONPATH="/opt:${PYTHONPATH}"
 
 # Install nerfstudio cli auto completion
 RUN /bin/bash -c 'ns-install-cli --mode install'

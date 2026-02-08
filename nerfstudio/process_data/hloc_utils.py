@@ -27,6 +27,44 @@ from nerfstudio.process_data.process_data_utils import CameraModel
 from nerfstudio.utils.rich_utils import CONSOLE
 
 
+def _generate_sequential_pairs(
+    pair_file: Path,
+    image_list: list,
+    window_size: int = 10,
+    quadratic_overlap: bool = True,
+) -> None:
+    """Generate pairs from sequential frames within a sliding window.
+
+    Based on the design from hloc PR #441 (pairs_from_sequential).
+    Nerfstudio video extraction names frames as frame_XXXXX.png,
+    so sorted order = temporal order.
+
+    Args:
+        pair_file: Output path for the pairs file.
+        image_list: List of image names (will be sorted internally).
+        window_size: Number of neighboring frames to match against in the
+            linear window. For 2fps video, 10 covers ~5 seconds of overlap.
+        quadratic_overlap: If True, also add pairs at exponentially increasing
+            offsets (2, 4, 8, 16, ...) beyond the linear window. This provides
+            broader baselines for triangulation and reduces drift accumulation.
+    """
+    sorted_images = sorted(image_list)
+    pairs = []
+    n = len(sorted_images)
+
+    for i in range(n - 1):
+        for j in range(i + 1, min(i + window_size + 1, n)):
+            pairs.append((sorted_images[i], sorted_images[j]))
+
+            if quadratic_overlap:
+                q = 2 ** (j - i)
+                if q > window_size and i + q < n:
+                    pairs.append((sorted_images[i], sorted_images[i + q]))
+
+    with open(pair_file, "w") as f:
+        f.write("\n".join(" ".join([a, b]) for a, b in pairs))
+
+
 def run_hloc(
     image_dir: Path,
     colmap_dir: Path,
@@ -45,8 +83,9 @@ def run_hloc(
         "adalam",
         "disk+lightglue",
         "superpoint+lightglue",
-    ] = "superglue",
+    ] = "superpoint+lightglue",
     num_matched: int = 50,
+    window_size: int = 10,
     refine_pixsfm: bool = False,
     use_single_camera_mode: bool = True,
 ) -> None:
@@ -62,6 +101,7 @@ def run_hloc(
         feature_type: Type of visual features to use.
         matcher_type: Type of feature matcher to use.
         num_matched: Number of image pairs for loc.
+        window_size: Number of neighboring frames to match in sequential mode.
         refine_pixsfm: If True, refine the reconstruction using pixel-perfect-sfm.
         use_single_camera_mode: If True, uses one camera for all frames. Otherwise uses one camera per frame.
     """
@@ -113,6 +153,8 @@ def run_hloc(
     extract_features.main(feature_conf, image_dir, image_list=references, feature_path=features)  # type: ignore
     if matching_method == "exhaustive":
         pairs_from_exhaustive.main(sfm_pairs, image_list=references)  # type: ignore
+    elif matching_method == "sequential":
+        _generate_sequential_pairs(sfm_pairs, references, window_size=window_size)
     else:
         retrieval_path = extract_features.main(retrieval_conf, image_dir, outputs)  # type: ignore
         num_matched = min(len(references), num_matched)

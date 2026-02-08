@@ -35,6 +35,13 @@ class ColmapConverterToNerfstudioDataset(BaseConverterToNerfstudioDataset):
     """Feature matching method to use. Vocab tree is recommended for a balance of speed
     and accuracy. Exhaustive is slower but more accurate. Sequential is faster but
     should only be used for videos."""
+    num_matched: int = 50
+    """Number of image pairs for retrieval-based matching. Lower values reduce
+    aliasing risk in symmetric scenes but may miss valid loop closures."""
+    window_size: int = 10
+    """Number of neighboring frames to match in sequential mode. Higher values
+    improve robustness but increase matching time. For 2fps video, 10 covers
+    ~5 seconds of temporal overlap."""
     sfm_tool: Literal["any", "colmap", "hloc"] = "any"
     """Structure from motion tool to use. Colmap will use sift features, hloc can use
     many modern methods such as superpoint features and superglue matcher"""
@@ -235,6 +242,8 @@ class ColmapConverterToNerfstudioDataset(BaseConverterToNerfstudioDataset):
                 matching_method=self.matching_method,
                 feature_type=feature_type,
                 matcher_type=matcher_type,
+                num_matched=self.num_matched,
+                window_size=self.window_size,
                 refine_pixsfm=self.refine_pixsfm,
                 use_single_camera_mode=self.use_single_camera_mode,
             )
